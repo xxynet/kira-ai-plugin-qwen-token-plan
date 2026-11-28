@@ -32,7 +32,7 @@
 
 - Token Plan 使用专用端点（`token-plan.*.maas.aliyuncs.com`），不是内置提供商推导出的 DashScope 端点。
 - Token Plan 使用专属 `sk-sp-` API Key，不能与按量付费的 `sk-` Key 混用。
-- Token Plan 不提供 `GET /models`（返回 401/404），而内置提供商要求远程模型列表成功，并会合并 Token Plan 不提供的 DashScope 多模态模型。
+- Token Plan 的 `GET /models` 返回一份混排列表，内置提供商按 DashScope 命名规则合并模型，无法正确区分 Token Plan 的能力类型。
 
 ## 安装
 
@@ -40,7 +40,7 @@
 2. 重启 KiraAI。插件默认启用；若之前被禁用，请在 WebUI → 插件 中启用。
 3. 打开 WebUI → 提供商，添加提供商并选择 **Qwen Token Plan**（`QwenTokenPlan`）。
 4. 填写 Token Plan API Key 并选择地域。
-5. 按需要的能力分别创建模型：从对应能力的目录中选择模型 ID，或手动登记订阅支持的其他模型 ID。
+5. 按需要的能力分别创建模型：使用「从远端获取模型」选择订阅中的模型（远程不可用时使用内置目录），或手动登记其他模型 ID。
 
 ## 配置项
 
@@ -109,7 +109,9 @@ STT 模型配置：
 
 ## 模型目录
 
-Token Plan 没有 `GET /models` 端点，因此插件为每类能力内置静态目录。订阅新增模型时，手动登记模型 ID 即可。
+插件会调用 OpenAI 兼容端点的 `GET {base_url}/models` 获取远程模型，并按能力（LLM / 图像 / 视频 / TTS / STT / 决策）分类，订阅新增的模型会自动出现在「从远端获取模型」中。结果缓存 5 分钟。
+
+远程请求失败（网络异常、Key 无效等）时回退到下方内置目录。内置目录同时用于补全远程条目的名称与说明；远端返回的 `realtime` 模型因 KiraAI 没有对应模型类型而被跳过。下表列出内置目录中的模型；订阅支持的其他模型 ID 也可以手动登记。
 
 ### LLM
 
@@ -164,7 +166,7 @@ Token Plan 没有 `GET /models` 端点，因此插件为每类能力内置静态
 | HTTP 401 | Key 不是 `sk-sp-` Token Plan Key，或 Key 与所选地域不匹配 |
 | HTTP 404 model not found | 订阅未开通该模型；检查模型 ID 或手动登记 |
 | 仅 `auto` 模型请求失败 | `auto` 不接受 `tool_choice`；本提供商会自动移除，自定义客户端也应同样处理 |
-| 添加提供商后模型列表为空 | 正常现象：Token Plan 无 `GET /models`，目录为静态内置 |
+| 添加提供商后模型列表为空 | 插件会调用 `GET /models`，失败时回退到内置目录；若两者都为空，检查 Key、地域与所请求的能力类型 |
 | 图像请求提示尺寸无效 | 使用 `宽*高` 格式，并确保模型支持该尺寸 |
 | 图片编辑立即失败 | 所选模型或订阅不接受参考图 |
 | 视频任务返回 `InvalidParameter` | 检查 `resolution`、`ratio`（I2V 忽略此项）与 `duration`（3-15） |

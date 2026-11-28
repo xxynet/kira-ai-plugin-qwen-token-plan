@@ -32,7 +32,7 @@ The built-in Aliyun Bailian provider cannot connect to Token Plan:
 
 - Token Plan uses dedicated endpoints (`token-plan.*.maas.aliyuncs.com`), not the DashScope endpoints derived by the built-in provider.
 - Token Plan uses dedicated `sk-sp-` API keys that are not interchangeable with pay-as-you-go `sk-` keys.
-- Token Plan does not provide `GET /models` (it returns 401/404), while the built-in provider requires a successful remote model listing and merges DashScope-only multimodal models that Token Plan does not serve.
+- Token Plan's `GET /models` returns one mixed list; the built-in provider merges models using DashScope naming conventions and cannot classify Token Plan capabilities correctly.
 
 ## Installation
 
@@ -40,7 +40,7 @@ The built-in Aliyun Bailian provider cannot connect to Token Plan:
 2. Restart KiraAI. The plugin is enabled by default; if it was disabled before, enable it in WebUI → Plugins.
 3. Open WebUI → Providers, add a provider and choose **Qwen Token Plan** (`QwenTokenPlan`).
 4. Enter the Token Plan API key and select the region.
-5. Create a model for each capability you need and pick a model ID from that capability's catalog, or register any other model ID supported by your subscription manually.
+5. Create a model for each capability you need and use "Fetch Models" to pick from your subscription (the built-in catalog is used when the remote listing is unavailable), or register other model IDs manually.
 
 ## Configuration
 
@@ -109,7 +109,9 @@ Decision model settings:
 
 ## Model catalog
 
-Token Plan has no `GET /models` endpoint, so the plugin ships a static catalog per capability. Register additional model IDs manually when your subscription adds new models.
+The plugin calls the OpenAI-compatible `GET {base_url}/models` endpoint and classifies the result by capability (LLM / image / video / TTS / STT / decision), so models added to the subscription show up automatically in "Fetch Models". Results are cached for 5 minutes.
+
+When the remote request fails (network error, invalid key, etc.) the plugin falls back to the built-in catalog below. The built-in catalog also enriches remote entries with names and descriptions; remote `realtime` models are skipped because KiraAI has no matching model type. The tables list built-in catalog models; other model IDs available to the subscription can be registered manually.
 
 ### LLM
 
@@ -164,7 +166,7 @@ Token Plan has no `GET /models` endpoint, so the plugin ships a static catalog p
 | HTTP 401 | The key is not an `sk-sp-` Token Plan key, or the key does not match the selected region |
 | HTTP 404 model not found | The model ID is not enabled for the subscription; check the ID or register it manually |
 | Requests fail only with `auto` | `auto` does not accept `tool_choice`; the provider removes it automatically, so custom clients should do the same |
-| Empty model list after adding the provider | Expected: the catalog is static because Token Plan has no `GET /models` endpoint |
+| Empty model list after adding the provider | The plugin calls `GET /models` and falls back to the built-in catalog on failure; if both are empty, check the key, region and requested capability |
 | Image request rejected the size | Use the `WIDTH*HEIGHT` form and a size the model supports |
 | Image edit fails immediately | The selected model or subscription does not accept reference images |
 | Video task ends with `InvalidParameter` | Check `resolution`, `ratio` (ignored by I2V) and `duration` (3-15) |

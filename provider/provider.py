@@ -1,13 +1,17 @@
 """Alibaba Cloud Bailian Token Plan (Qwen Token Plan) provider.
 
-Token Plan uses its own domain and its own ``sk-sp-`` API keys, and the
-endpoint does not expose ``GET /models``. It is therefore incompatible with
-the built-in Aliyun Bailian provider, which derives DashScope endpoints and
-requires a successful remote model listing.
+Token Plan uses its own domain and its own ``sk-sp-`` API keys, so it cannot
+share the built-in Aliyun Bailian provider, which derives DashScope endpoints
+from a different base URL.
 
 Text models speak the OpenAI-compatible protocol under
 ``{origin}/compatible-mode/v1``; image, video, TTS, STT and decision models
 use the DashScope-native protocol under ``{origin}/api/v1``.
+
+Model lists are fetched from the OpenAI-compatible ``GET /models`` endpoint.
+Because that endpoint returns models of every capability in one list, entries
+are classified by capability; a static catalog is only used when the remote
+listing fails.
 """
 
 import asyncio
@@ -73,8 +77,8 @@ _MIME_TO_AUDIO_FORMAT = {
     "audio/amr": "amr",
 }
 
-# Token Plan has no GET /models endpoint, so expose the documented catalog.
-# Users can still register any other supported model ID manually.
+# Fallback catalog used only when the remote GET /models request fails, plus
+# display metadata for remote entries (the remote payload may omit names).
 _LLM_CATALOG = [
     {
         "id": "auto",
@@ -222,6 +226,41 @@ _MODEL_CATALOGS = {
     ModelType.DECISION.value: _DECISION_CATALOG,
 }
 
+_MODEL_TYPE_BY_ID = {
+    item["id"]: model_type
+    for model_type, catalog in _MODEL_CATALOGS.items()
+    for item in catalog
+}
+
+_MODEL_INFO_BY_ID = {
+    item["id"]: item for catalog in _MODEL_CATALOGS.values() for item in catalog
+}
+
+_MODEL_LIST_TIMEOUT = 10.0
+_MODEL_LIST_CACHE_TTL = 300.0
+
+
+def classify_model_id(model_id: str) -> str | None:
+    """Map a remote model id to a KiraAI capability, or None if unsupported."""
+    known = _MODEL_TYPE_BY_ID.get(model_id)
+    if known:
+        return known
+
+    lowered = model_id.lower()
+    if "realtime" in lowered:
+        return None
+    if "tts" in lowered:
+        return ModelType.TTS.value
+    if "asr" in lowered or "stt" in lowered:
+        return ModelType.STT.value
+    if "decision" in lowered:
+        return ModelType.DECISION.value
+    if "image" in lowered:
+        return ModelType.IMAGE.value
+    if "video" in lowered or lowered.endswith(("-t2v", "-i2v", "-r2v")):
+        return ModelType.VIDEO.value
+    return ModelType.LLM.value
+
 
 def resolve_origin(provider_config: dict) -> str:
     """Return the Token Plan API origin, honoring an explicit base URL override."""
@@ -292,6 +331,8 @@ async def _request_json(
         raise ProviderAPIError("Token Plan API request timed out") from None
     except httpx.RequestError:
         raise ProviderAPIError("Token Plan API connection failed") from None
+    except httpx.InvalidURL:
+        raise ProviderAPIError("Token Plan API URL is invalid") from None
     except ValueError:
         raise ProviderAPIError("Token Plan API returned invalid JSON") from None
     if not isinstance(data, dict):
@@ -750,13 +791,65 @@ class QwenTokenPlanProvider(BaseProvider):
         ModelType.DECISION: QwenTokenPlanDecisionClient,
     }
 
+    def __init__(self, provider_id, provider_name, provider_config) -> None:
+        super().__init__(provider_id, provider_name, provider_config)
+        self._model_list_cache: tuple[float, list[dict]] | None = None
+
+    async def _fetch_remote_models(self) -> list[dict]:
+        """List models from the OpenAI-compatible endpoint, cached for a while."""
+        now = time.monotonic()
+        if (
+            self._model_list_cache is not None
+            and now - self._model_list_cache[0] < _MODEL_LIST_CACHE_TTL
+        ):
+            return self._model_list_cache[1]
+
+        url = resolve_base_url(self.provider_config) + "/models"
+        data = await _request_json(
+            self.provider_config, "GET", url, timeout=_MODEL_LIST_TIMEOUT
+        )
+        items = data.get("data")
+        if not isinstance(items, list):
+            raise ProviderAPIError("Token Plan model list is malformed")
+
+        models: list[dict] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            model_id = str(item.get("id") or "").strip()
+            if not model_id:
+                continue
+            info = _MODEL_INFO_BY_ID.get(model_id, {})
+            models.append(
+                {
+                    "id": model_id,
+                    "name": item.get("name") or info.get("name") or model_id,
+                    "description": item.get("description")
+                    or info.get("description")
+                    or "",
+                }
+            )
+        self._model_list_cache = (now, models)
+        return models
+
     async def get_llm_list(self) -> list[dict]:
-        return [dict(item) for item in _LLM_CATALOG]
+        return await self.get_model_list(ModelType.LLM.value)
 
     async def get_model_list(self, model_type: str) -> list[dict]:
-        """Return the documented Token Plan catalog for a capability.
+        """List models of one capability, preferring the remote catalog.
 
-        Token Plan does not provide ``GET /models`` (it returns 401/404), so a
-        static catalog is used instead of a failing remote request.
+        The remote list mixes every capability; when it yields no entry for the
+        requested capability (or the request fails) the static catalog is used.
         """
-        return [dict(item) for item in _MODEL_CATALOGS.get(str(model_type), [])]
+        requested = str(model_type)
+        try:
+            remote = await self._fetch_remote_models()
+        except ProviderAPIError:
+            remote = []
+
+        matching = [
+            dict(item) for item in remote if classify_model_id(item["id"]) == requested
+        ]
+        if matching:
+            return matching
+        return [dict(item) for item in _MODEL_CATALOGS.get(requested, [])]
