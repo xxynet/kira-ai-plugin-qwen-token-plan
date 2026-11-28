@@ -1,0 +1,398 @@
+{
+  "provider_config": {
+    "api_key": {
+      "name": "Token Plan API Key",
+      "type": "sensitive",
+      "default": null,
+      "hint": "Token Plan 专属 API Key，以 sk-sp- 开头，在 https://bailian.console.aliyun.com/ 的「我的订阅」中生成。不能与按量付费的 sk- Key 混用",
+      "locales": {
+        "en": {
+          "name": "Token Plan API Key",
+          "hint": "Token Plan API key starting with sk-sp-, created under Subscription in the Bailian console. Not interchangeable with pay-as-you-go sk- keys"
+        }
+      }
+    },
+    "region": {
+      "name": "地域",
+      "type": "string",
+      "default": "beijing",
+      "options": ["beijing", "singapore"],
+      "hint": "Token Plan 个人版目前仅支持北京（beijing）；新加坡（singapore）用于支持该地域的套餐",
+      "locales": {
+        "en": {
+          "name": "Region",
+          "hint": "Token Plan Personal Edition currently supports Beijing only; Singapore is for plans available in that region"
+        }
+      }
+    },
+    "base_url": {
+      "name": "Base URL（可选覆盖）",
+      "type": "string",
+      "default": "",
+      "hint": "可选。留空则按地域自动使用 Token Plan 端点；自定义端点需以 /compatible-mode/v1 结尾，多模态原生请求会从该地址推导出根地址",
+      "locales": {
+        "en": {
+          "name": "Base URL Override",
+          "hint": "Optional. Leave empty to use the Token Plan endpoint for the selected region; custom endpoints must end with /compatible-mode/v1 and native multimodal requests derive their origin from it"
+        }
+      }
+    },
+    "section_advanced": {
+      "type": "section",
+      "name": "高级设置",
+      "hint": "高级配置选项",
+      "collapsed": true,
+      "locales": {
+        "en": {
+          "name": "Advanced Settings",
+          "hint": "Advanced configuration options"
+        }
+      },
+      "fields": {
+        "headers": {
+          "name": "自定义请求头",
+          "type": "json",
+          "default": {},
+          "hint": "附加到所有 Token Plan API 请求的自定义请求头",
+          "locales": {
+            "en": {
+              "name": "Custom Headers",
+              "hint": "Custom headers added to every Token Plan API request"
+            }
+          }
+        }
+      }
+    }
+  },
+  "model_config": {
+    "llm": {
+      "timeout": {
+        "name": "超时",
+        "type": "integer",
+        "default": 120,
+        "min": 1,
+        "hint": "超时秒数",
+        "locales": {
+          "en": {
+            "name": "Timeout",
+            "hint": "Timeout seconds"
+          }
+        }
+      },
+      "section_advanced": {
+        "type": "section",
+        "name": "高级设置",
+        "hint": "高级模型配置选项",
+        "collapsed": true,
+        "locales": {
+          "en": {
+            "name": "Advanced Settings",
+            "hint": "Advanced model configuration options"
+          }
+        },
+        "fields": {
+          "temperature": {
+            "name": "温度",
+            "type": "float",
+            "default": null,
+            "min": 0,
+            "max": 2,
+            "hint": "模型温度",
+            "locales": {
+              "en": {
+                "name": "Temperature",
+                "hint": "Model temperature"
+              }
+            }
+          },
+          "extra_body": {
+            "name": "自定义请求体",
+            "type": "json",
+            "default": {},
+            "hint": "合并到请求体中的额外字段（JSON 对象）",
+            "locales": {
+              "en": {
+                "name": "Extra Body",
+                "hint": "Additional fields merged into the request body (JSON object)"
+              }
+            }
+          }
+        }
+      }
+    },
+    "image": {
+      "size": {
+        "name": "图片尺寸",
+        "type": "string",
+        "default": "auto",
+        "hint": "如 1024*1024、1280*720；auto 或留空由模型决定。宽高均需在模型支持范围内",
+        "locales": {
+          "en": {
+            "name": "Image Size",
+            "hint": "e.g. 1024*1024 or 1280*720; auto or empty lets the model decide. Width and height must be supported by the model"
+          }
+        }
+      },
+      "negative_prompt": {
+        "name": "反向提示词",
+        "type": "string",
+        "default": "",
+        "hint": "不希望出现的内容（仅部分模型支持）",
+        "locales": {
+          "en": {
+            "name": "Negative Prompt",
+            "hint": "Content to avoid (supported by some models)"
+          }
+        }
+      },
+      "prompt_extend": {
+        "name": "智能改写提示词",
+        "type": "switch",
+        "default": true,
+        "hint": "是否启用提示词智能改写（仅部分模型支持）",
+        "locales": {
+          "en": {
+            "name": "Prompt Extend",
+            "hint": "Enable smart prompt rewrite when supported"
+          }
+        }
+      },
+      "watermark": {
+        "name": "水印",
+        "type": "switch",
+        "default": false,
+        "hint": "是否在生成的图片上添加水印",
+        "locales": {
+          "en": {
+            "name": "Watermark",
+            "hint": "Add a watermark to generated images"
+          }
+        }
+      },
+      "seed": {
+        "name": "随机种子",
+        "type": "integer",
+        "default": null,
+        "hint": "可选，用于提升结果可复现性",
+        "locales": {
+          "en": {
+            "name": "Seed",
+            "hint": "Optional seed for reproducibility"
+          }
+        }
+      },
+      "timeout": {
+        "name": "超时",
+        "type": "integer",
+        "default": 120,
+        "min": 1,
+        "hint": "生成请求超时（秒）",
+        "locales": {
+          "en": {
+            "name": "Timeout",
+            "hint": "Generation timeout in seconds"
+          }
+        }
+      }
+    },
+    "video": {
+      "resolution": {
+        "name": "分辨率",
+        "type": "string",
+        "default": "720P",
+        "options": ["480P", "720P", "1080P"],
+        "hint": "输出视频分辨率档位",
+        "locales": {
+          "en": {
+            "name": "Resolution",
+            "hint": "Output video resolution tier"
+          }
+        }
+      },
+      "ratio": {
+        "name": "宽高比",
+        "type": "string",
+        "default": "",
+        "hint": "如 16:9、9:16、1:1；留空使用模型默认值。首帧图生视频（I2V）跟随输入图片比例，不支持此项",
+        "locales": {
+          "en": {
+            "name": "Aspect Ratio",
+            "hint": "e.g. 16:9, 9:16 or 1:1; empty uses the model default. First-frame image-to-video (I2V) follows the input image and ignores this"
+          }
+        }
+      },
+      "duration": {
+        "name": "时长",
+        "type": "integer",
+        "default": 5,
+        "min": 3,
+        "max": 15,
+        "hint": "视频时长（秒）",
+        "locales": {
+          "en": {
+            "name": "Duration",
+            "hint": "Video duration in seconds"
+          }
+        }
+      },
+      "watermark": {
+        "name": "水印",
+        "type": "switch",
+        "default": false,
+        "hint": "是否在生成的视频上添加水印",
+        "locales": {
+          "en": {
+            "name": "Watermark",
+            "hint": "Add a watermark to generated videos"
+          }
+        }
+      },
+      "seed": {
+        "name": "随机种子",
+        "type": "integer",
+        "default": null,
+        "hint": "可选，用于提升结果可复现性",
+        "locales": {
+          "en": {
+            "name": "Seed",
+            "hint": "Optional seed for reproducibility"
+          }
+        }
+      },
+      "timeout": {
+        "name": "轮询超时",
+        "type": "integer",
+        "default": 900,
+        "min": 60,
+        "hint": "等待视频任务完成的最长时间（秒）",
+        "locales": {
+          "en": {
+            "name": "Poll Timeout",
+            "hint": "Maximum time to wait for the video task, in seconds"
+          }
+        }
+      }
+    },
+    "tts": {
+      "voice": {
+        "name": "音色 ID",
+        "type": "string",
+        "default": "longanhuan_v3.6",
+        "hint": "系统音色或百炼控制台中克隆的音色 ID，需与所选 TTS 模型匹配",
+        "locales": {
+          "en": {
+            "name": "Voice ID",
+            "hint": "System voice or cloned voice ID from the Bailian console; must match the selected TTS model"
+          }
+        }
+      },
+      "audio_format": {
+        "name": "音频格式",
+        "type": "string",
+        "default": "mp3",
+        "options": ["mp3", "wav", "pcm", "opus"],
+        "hint": "输出音频格式",
+        "locales": {
+          "en": {
+            "name": "Audio Format",
+            "hint": "Output audio format"
+          }
+        }
+      },
+      "sample_rate": {
+        "name": "采样率",
+        "type": "integer",
+        "default": 22050,
+        "min": 8000,
+        "max": 48000,
+        "hint": "输出音频采样率（Hz）",
+        "locales": {
+          "en": {
+            "name": "Sample Rate",
+            "hint": "Output audio sample rate in Hz"
+          }
+        }
+      },
+      "timeout": {
+        "name": "超时",
+        "type": "integer",
+        "default": 60,
+        "min": 1,
+        "hint": "合成与下载超时（秒）",
+        "locales": {
+          "en": {
+            "name": "Timeout",
+            "hint": "Synthesis and download timeout in seconds"
+          }
+        }
+      }
+    },
+    "stt": {
+      "audio_format": {
+        "name": "音频格式",
+        "type": "string",
+        "default": "",
+        "hint": "输入音频格式，如 wav、mp3、pcm；留空则根据音频 MIME 自动判断",
+        "locales": {
+          "en": {
+            "name": "Audio Format",
+            "hint": "Input audio format such as wav, mp3 or pcm; empty infers it from the audio MIME type"
+          }
+        }
+      },
+      "sample_rate": {
+        "name": "采样率",
+        "type": "integer",
+        "default": 16000,
+        "min": 8000,
+        "hint": "输入音频采样率（Hz）",
+        "locales": {
+          "en": {
+            "name": "Sample Rate",
+            "hint": "Input audio sample rate in Hz"
+          }
+        }
+      },
+      "language_hints": {
+        "name": "语言提示",
+        "type": "string",
+        "default": "zh,en",
+        "hint": "识别语言提示，用逗号分隔，如 zh,en,ja,ko",
+        "locales": {
+          "en": {
+            "name": "Language Hints",
+            "hint": "Recognition language hints separated by commas, e.g. zh,en,ja,ko"
+          }
+        }
+      },
+      "timeout": {
+        "name": "超时",
+        "type": "integer",
+        "default": 120,
+        "min": 1,
+        "hint": "识别请求超时（秒）",
+        "locales": {
+          "en": {
+            "name": "Timeout",
+            "hint": "Recognition timeout in seconds"
+          }
+        }
+      }
+    },
+    "decision": {
+      "timeout": {
+        "name": "超时",
+        "type": "integer",
+        "default": 30,
+        "min": 1,
+        "hint": "决策请求超时（秒）",
+        "locales": {
+          "en": {
+            "name": "Timeout",
+            "hint": "Decision request timeout in seconds"
+          }
+        }
+      }
+    }
+  }
+}

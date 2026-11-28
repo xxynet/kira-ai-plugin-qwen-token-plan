@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="qwen-token-plan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6F69F7"/>
+      <stop offset="1" stop-color="#2ADB5C"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#qwen-token-plan)"/>
+  <path d="M20 24h24M20 32h16M20 40h24" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="46" cy="32" r="4" fill="#fff"/>
+</svg>
