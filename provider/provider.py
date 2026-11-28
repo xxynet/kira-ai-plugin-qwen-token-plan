@@ -763,17 +763,28 @@ class QwenTokenPlanDecisionClient(DecisionModelClient):
             answer = answers["decision"]
             if not isinstance(answer, dict):
                 raise ValueError("Invalid answer")
+            usage = data.get("usage")
+            if not isinstance(usage, dict):
+                raise ValueError("Invalid usage")
+            # Token Plan decision responses only report input_tokens.
             result = response_type.model_validate(
                 {
                     **answer,
                     "model": data["model"],
-                    "usage": data["usage"],
+                    "usage": {
+                        "input_tokens": usage.get("input_tokens", 0),
+                        "output_tokens": usage.get("output_tokens", 0),
+                    },
                 }
             )
-            if isinstance(result, (ChoiceResponse, ScoreResponse)) and not math.isclose(
-                sum(result.probabilities.values()), 1, abs_tol=0.01
-            ):
-                raise ValueError("Invalid probability distribution")
+            if isinstance(result, (ChoiceResponse, ScoreResponse)):
+                # Upstream rounds each probability to 2 decimals, so the sum can
+                # drift by up to 0.005 per entry.
+                tolerance = max(0.01, 0.005 * len(result.probabilities) + 1e-9)
+                if not math.isclose(
+                    sum(result.probabilities.values()), 1, abs_tol=tolerance
+                ):
+                    raise ValueError("Invalid probability distribution")
         except (KeyError, TypeError, ValueError):
             raise ProviderAPIError(
                 "Token Plan decision API returned an invalid decision response"
