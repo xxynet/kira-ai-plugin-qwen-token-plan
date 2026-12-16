@@ -1,7 +1,7 @@
 {
   "name": "QwenTokenPlan",
   "display_name": "Qwen Token Plan",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "KiraAI",
   "description": "Alibaba Cloud Bailian Token Plan (Qwen Token Plan) provider for text, image, video, speech and decision models.",
   "repo": null,

@@ -2,7 +2,7 @@
   "display_name": "Qwen Token Plan Provider",
   "plugin_id": "kira-ai-plugin-qwen-token-plan",
   "core_version": ">=3.4.0",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "KiraAI",
   "description": "Registers the Alibaba Cloud Bailian Token Plan (Qwen Token Plan) provider for KiraAI, covering LLM, image, video, TTS, STT and decision models.",
   "repo": "https://github.com/xxynet/kira-ai-plugin-qwen-token-plan",

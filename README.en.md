@@ -4,7 +4,7 @@ English | [简体中文](README.md)
 
 A [KiraAI](https://github.com/KiraAI-Dev/KiraAI) plugin that registers the Alibaba Cloud Bailian **Token Plan** (Qwen Token Plan) provider under the format name `QwenTokenPlan`.
 
-- Plugin version: `1.0.0`
+- Plugin version: `1.0.1`
 - Requires KiraAI: `>= 3.4.0`
 - Provider format: `QwenTokenPlan`
 

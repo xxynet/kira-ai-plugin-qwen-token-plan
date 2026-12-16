@@ -4,7 +4,7 @@
 
 本插件为 [KiraAI](https://github.com/KiraAI-Dev/KiraAI) 注册阿里云百炼 **Token Plan**（Qwen Token Plan）提供商，提供商格式名为 `QwenTokenPlan`。
 
-- 插件版本：`1.0.0`
+- 插件版本：`1.0.1`
 - 需要 KiraAI：`>= 3.4.0`
 - 提供商格式：`QwenTokenPlan`
 
