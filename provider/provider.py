@@ -17,6 +17,7 @@ listing fails.
 import asyncio
 import base64
 import json
+import logging
 import math
 import time
 from typing import Literal
@@ -31,18 +32,24 @@ from core.provider import (
     DecisionContent,
     DecisionModelClient,
     ImageModelClient,
+    ModelInfo,
+    ModelMetadata,
     ModelType,
     NoulResponse,
     ProviderAPIError,
+    RemoteModelInfo,
     ScoreResponse,
     STTModelClient,
     TTSModelClient,
     VideoModelClient,
 )
+from core.provider.model_sources import models_dev_client
 from core.provider.openai_compatible import (
     OpenAICompatibleLLMClient,
     build_llm_default_headers,
 )
+
+logger = logging.getLogger(__name__)
 
 # Token Plan endpoint origins (the OpenAI-compatible path is appended to these).
 _REGION_ORIGIN = {
@@ -284,6 +291,7 @@ def resolve_base_url(provider_config: dict) -> str:
 
 
 async def _request_json(
+    client: httpx.AsyncClient | None,
     provider_config: dict,
     method: str,
     url: str,
@@ -316,13 +324,16 @@ async def _request_json(
         headers["Content-Type"] = "application/json"
 
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
-            response = await asyncio.wait_for(
-                client.request(method, url, headers=headers, content=content),
-                timeout=timeout,
-            )
-            response.raise_for_status()
-            data = response.json()
+        if client is None:
+            raise RuntimeError("Token Plan client is not initialized")
+        response = await asyncio.wait_for(
+            client.request(
+                method, url, headers=headers, content=content, timeout=timeout
+            ),
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        data = response.json()
     except httpx.HTTPStatusError as exc:
         raise ProviderAPIError(
             f"Token Plan API returned HTTP {exc.response.status_code}"
@@ -340,12 +351,17 @@ async def _request_json(
     return data
 
 
-async def _download(url: str, *, timeout: float) -> bytes:
+async def _download(
+    client: httpx.AsyncClient | None, url: str, *, timeout: float
+) -> bytes:
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
-            response = await asyncio.wait_for(client.get(url), timeout=timeout)
-            response.raise_for_status()
-            return response.content
+        if client is None:
+            raise RuntimeError("Token Plan client is not initialized")
+        response = await asyncio.wait_for(
+            client.get(url, timeout=timeout), timeout=timeout
+        )
+        response.raise_for_status()
+        return response.content
     except httpx.HTTPStatusError as exc:
         raise ProviderAPIError(
             f"Token Plan media download returned HTTP {exc.response.status_code}"
@@ -374,6 +390,19 @@ class QwenTokenPlanLLMClient(OpenAICompatibleLLMClient):
 
 
 class QwenTokenPlanImageClient(ImageModelClient):
+    def __init__(self, model: ModelInfo) -> None:
+        super().__init__(model)
+        self.client: httpx.AsyncClient | None = None
+
+    async def initialize(self) -> None:
+        if self.client is None:
+            self.client = httpx.AsyncClient(follow_redirects=True)
+
+    async def terminate(self) -> None:
+        if self.client is not None:
+            await self.client.aclose()
+            self.client = None
+
     async def text_to_image(self, prompt: str) -> Image:
         return await self._generate(prompt, [])
 
@@ -416,6 +445,7 @@ class QwenTokenPlanImageClient(ImageModelClient):
             body["parameters"] = parameters
 
         data = await _request_json(
+            self.client,
             self.model.provider_config,
             "POST",
             resolve_origin(self.model.provider_config) + _IMAGE_GENERATION_PATH,
@@ -438,6 +468,19 @@ class QwenTokenPlanImageClient(ImageModelClient):
 
 
 class QwenTokenPlanVideoClient(VideoModelClient):
+    def __init__(self, model: ModelInfo) -> None:
+        super().__init__(model)
+        self.client: httpx.AsyncClient | None = None
+
+    async def initialize(self) -> None:
+        if self.client is None:
+            self.client = httpx.AsyncClient(follow_redirects=True)
+
+    async def terminate(self) -> None:
+        if self.client is not None:
+            await self.client.aclose()
+            self.client = None
+
     async def generate_video(
         self, prompt: str, ref: list[Image] | None = None, duration: int = 5, **kwargs
     ) -> Video:
@@ -505,6 +548,7 @@ class QwenTokenPlanVideoClient(VideoModelClient):
         body = {"model": model_name, "input": input_body, "parameters": parameters}
         origin = resolve_origin(provider_config)
         task = await _request_json(
+            self.client,
             provider_config,
             "POST",
             origin + _VIDEO_SYNTHESIS_PATH,
@@ -523,6 +567,7 @@ class QwenTokenPlanVideoClient(VideoModelClient):
         while time.monotonic() < deadline:
             await asyncio.sleep(5)
             status_data = await _request_json(
+                self.client,
                 provider_config,
                 "GET",
                 origin + _TASK_PATH.format(task_id=task_id),
@@ -549,6 +594,19 @@ class QwenTokenPlanVideoClient(VideoModelClient):
 
 
 class QwenTokenPlanTTSClient(TTSModelClient):
+    def __init__(self, model: ModelInfo) -> None:
+        super().__init__(model)
+        self.client: httpx.AsyncClient | None = None
+
+    async def initialize(self) -> None:
+        if self.client is None:
+            self.client = httpx.AsyncClient(follow_redirects=True)
+
+    async def terminate(self) -> None:
+        if self.client is not None:
+            await self.client.aclose()
+            self.client = None
+
     async def text_to_speech(self, text: str, **kwargs) -> Record:
         text = str(text or "").strip()
         if not text:
@@ -567,6 +625,7 @@ class QwenTokenPlanTTSClient(TTSModelClient):
 
         timeout = float(model_config.get("timeout", 60))
         data = await _request_json(
+            self.client,
             self.model.provider_config,
             "POST",
             resolve_origin(self.model.provider_config) + _TTS_PATH,
@@ -585,7 +644,7 @@ class QwenTokenPlanTTSClient(TTSModelClient):
             url = audio
 
         if url:
-            audio_bytes = await _download(str(url), timeout=timeout)
+            audio_bytes = await _download(self.client, str(url), timeout=timeout)
         elif encoded:
             audio_bytes = base64.b64decode(str(encoded))
         else:
@@ -598,6 +657,19 @@ class QwenTokenPlanTTSClient(TTSModelClient):
 
 
 class QwenTokenPlanSTTClient(STTModelClient):
+    def __init__(self, model: ModelInfo) -> None:
+        super().__init__(model)
+        self.client: httpx.AsyncClient | None = None
+
+    async def initialize(self) -> None:
+        if self.client is None:
+            self.client = httpx.AsyncClient(follow_redirects=True)
+
+    async def terminate(self) -> None:
+        if self.client is not None:
+            await self.client.aclose()
+            self.client = None
+
     async def speech_to_text(self, record: Record, **kwargs) -> str:
         if record is None:
             return ""
@@ -641,6 +713,7 @@ class QwenTokenPlanSTTClient(STTModelClient):
             body["parameters"] = parameters
 
         data = await _request_json(
+            self.client,
             self.model.provider_config,
             "POST",
             resolve_origin(self.model.provider_config) + _ASR_PATH,
@@ -666,6 +739,19 @@ class QwenTokenPlanSTTClient(STTModelClient):
 
 
 class QwenTokenPlanDecisionClient(DecisionModelClient):
+    def __init__(self, model: ModelInfo) -> None:
+        super().__init__(model)
+        self.client: httpx.AsyncClient | None = None
+
+    async def initialize(self) -> None:
+        if self.client is None:
+            self.client = httpx.AsyncClient(follow_redirects=True)
+
+    async def terminate(self) -> None:
+        if self.client is not None:
+            await self.client.aclose()
+            self.client = None
+
     async def noul(
         self,
         state: DecisionContent,
@@ -750,6 +836,7 @@ class QwenTokenPlanDecisionClient(DecisionModelClient):
             },
         }
         data = await _request_json(
+            self.client,
             self.model.provider_config,
             "POST",
             resolve_base_url(self.model.provider_config) + "/systemone",
@@ -816,9 +903,10 @@ class QwenTokenPlanProvider(BaseProvider):
             return self._model_list_cache[1]
 
         url = resolve_base_url(self.provider_config) + "/models"
-        data = await _request_json(
-            self.provider_config, "GET", url, timeout=_MODEL_LIST_TIMEOUT
-        )
+        async with httpx.AsyncClient(follow_redirects=True) as client:
+            data = await _request_json(
+                client, self.provider_config, "GET", url, timeout=_MODEL_LIST_TIMEOUT
+            )
         items = data.get("data")
         if not isinstance(items, list):
             raise ProviderAPIError("Token Plan model list is malformed")
@@ -834,6 +922,7 @@ class QwenTokenPlanProvider(BaseProvider):
             models.append(
                 {
                     "id": model_id,
+                    "metadata": item.get("metadata"),
                     "name": item.get("name") or info.get("name") or model_id,
                     "description": item.get("description")
                     or info.get("description")
@@ -843,24 +932,40 @@ class QwenTokenPlanProvider(BaseProvider):
         self._model_list_cache = (now, models)
         return models
 
-    async def get_llm_list(self) -> list[dict]:
-        return await self.get_model_list(ModelType.LLM.value)
-
-    async def get_model_list(self, model_type: str) -> list[dict]:
-        """List models of one capability, preferring the remote catalog.
-
-        The remote list mixes every capability; when it yields no entry for the
-        requested capability (or the request fails) the static catalog is used.
-        """
-        requested = str(model_type)
+    async def get_model_list(self, model_type: ModelType) -> list[RemoteModelInfo]:
+        if model_type not in self.models:
+            return []
         try:
             remote = await self._fetch_remote_models()
         except ProviderAPIError:
+            logger.warning("Token Plan catalog request failed", exc_info=True)
             remote = []
 
         matching = [
-            dict(item) for item in remote if classify_model_id(item["id"]) == requested
+            item for item in remote if classify_model_id(item["id"]) == model_type.value
         ]
-        if matching:
-            return matching
-        return [dict(item) for item in _MODEL_CATALOGS.get(requested, [])]
+        models = []
+        for item in matching or _MODEL_CATALOGS.get(model_type.value, []):
+            metadata = ModelMetadata()
+            if isinstance(item.get("metadata"), dict):
+                try:
+                    metadata = ModelMetadata.from_dict(item["metadata"])
+                except ValueError:
+                    logger.warning("Invalid metadata for %s", item["id"], exc_info=True)
+            models.append(
+                RemoteModelInfo(
+                    id=item["id"],
+                    name=item.get("name"),
+                    description=item.get("description"),
+                    model_type=model_type,
+                    metadata=metadata,
+                )
+            )
+
+        catalog = {
+            _REGION_ORIGIN["beijing"]: "alibaba-cn",
+            _REGION_ORIGIN["singapore"]: "alibaba",
+        }.get(resolve_origin(self.provider_config))
+        return await models_dev_client.enrich_models(
+            models, base_url=resolve_base_url(self.provider_config), provider_id=catalog
+        )
